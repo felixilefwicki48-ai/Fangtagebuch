@@ -73,12 +73,43 @@ button.main{background:var(--water);border-color:var(--water);color:#fff;font-we
 .lnk{border:0;background:none;color:var(--water);padding:2px 4px;text-decoration:underline}
 footer{max-width:1100px;margin:0 auto;padding:0 20px 30px;color:var(--mute);font-size:.8rem}
 footer a{color:var(--water)}
+
+.biss-link{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:6px;background:var(--water);color:#fff;text-decoration:none;font-weight:600}
+@media(prefers-color-scheme:dark){.biss-link{color:#08181a}}
+.biss-link:focus-visible,.bz-back:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+#viewBiss{max-width:1100px;margin:0 auto;padding:0 20px 60px}
+.bz-top-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:24px 0 6px}
+.bz-back{display:inline-block;padding:9px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600}
+#viewBiss h1{margin-top:8px}
+.bz-sub{color:var(--mute);margin:6px 0 16px;font-size:.9rem}
+.bz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
+.bz-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.bz-card h2{font-size:1.05rem}
+.bz-b{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:600}
+.bz-top{background:#14532d;color:#bbf7d0}.bz-sg{background:#166534;color:#dcfce7}.bz-gut{background:#1e3a5f;color:#bfdbfe}
+.bz-mae{background:#6b4f12;color:#fde68a}.bz-sch{background:#7f1d1d;color:#fecaca}
+.bz-slot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem;flex-wrap:wrap}
+.bz-slot:last-child{border-bottom:0}
+.bz-time{font-weight:600;min-width:120px}
+.bz-det{color:var(--mute);font-size:.78rem}
+.bz-why{color:#1c7a3c;font-size:.78rem;flex-basis:100%}
+.bz-best{color:#1c7a3c;font-weight:600}
+@media(prefers-color-scheme:dark){.bz-why,.bz-best{color:#7fd69a}}
+.bz-sum{font-size:.95rem;line-height:1.5;margin:0 0 8px}
+.bz-err{background:#7f1d1d;color:#fecaca;padding:12px;border-radius:10px}
+.bz-err button{margin-top:10px}
+#viewBiss summary{cursor:pointer;color:var(--water);font-weight:600;margin-top:10px}
+.bz-info p{font-size:.92rem;line-height:1.5;margin:0 0 10px}
+.bz-foot{margin-top:16px;color:var(--mute);font-size:.78rem}
+.bz-foot a{color:var(--water)}
 </style>
 </head>
 <body>
+<div id="viewTagebuch">
 <header>
   <h1>Fangtagebuch<span>.</span></h1>
   <p>Deine Fänge, Köder und Zeiten an einem Ort.</p>
+  <a class="biss-link" href="#biss">Biss-Aktivität anzeigen →</a>
 </header>
 <main>
   <section>
@@ -136,6 +167,14 @@ footer a{color:var(--water)}
   </div>
 </main>
 <footer>Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</footer>
+</div>
+<div id="viewBiss" hidden>
+  <div class="bz-top-row"><a class="bz-back" href="#tagebuch">← Zurück zum Fangtagebuch</a><button type="button" id="bzReload">Aktualisieren</button></div>
+  <h1>Biss-Aktivität<span style="color:var(--float)">.</span></h1>
+  <p class="bz-sub">3-Tage-Wetter und Biss-Empfehlung für Rostock (Warnow-Region, 54,09° N / 12,14° O) · Daten: Open-Meteo, live beim Öffnen</p>
+  <div id="bzApp"><p>Lade Wetterdaten …</p></div>
+  <p class="bz-foot">Datenquelle: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Die Empfehlung beruht auf allgemeinen Erfahrungswerten zur Bissaktivität (Luftdruckverlauf, Bewölkung, Wind, Niederschlag) und ersetzt keine lokalen Regelungen. Bitte beachte das Fischereirecht M-V, Schonzeiten und ggf. einen gültigen Erlaubnisschein des Gewässers.</p>
+</div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -507,7 +546,116 @@ $('impFile').onchange=ev=>{
   r.readAsText(f);
 };
 
-resetForm();render();
+// BZ-START
+const BZ_API="https://api.open-meteo.com/v1/forecast?latitude=54.0887&longitude=12.1405&hourly=temperature_2m,apparent_temperature,surface_pressure,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FBerlin&forecast_days=4";
+let bzAt=0,bzBusy=false,bzOk=false;
+const bzDir=d=>["N","NNO","NO","ONO","O","OSO","SO","SSO","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(d/22.5)%16];
+async function bzLoad(force){
+  if(bzBusy)return;
+  if(!force&&bzOk&&Date.now()-bzAt<600000)return;
+  bzBusy=true; const app=$('bzApp'); app.innerHTML='<p>Lade Wetterdaten …</p>';
+  let data;
+  try{
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+    try{const r=await fetch(BZ_API,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json()}
+    finally{clearTimeout(t)}
+  }catch(e){
+    bzOk=false;bzBusy=false;
+    app.innerHTML='<div class="bz-err">Wetterdaten konnten nicht geladen werden: <b>'+esc(e.name==='AbortError'?'Zeitüberschreitung':e.message)+'</b><br><br>Mögliche Ursachen:<br>• Werbe-/Trackingblocker blockiert api.open-meteo.com<br>• Keine Internetverbindung oder DNS-Problem<br>• Die Vorschau bei Claude sperrt externe Verbindungen, auf deiner GitHub-Seite funktioniert es<br><button type="button" id="bzRetry">Erneut versuchen</button></div>';
+    $('bzRetry').onclick=()=>bzLoad(true);
+    return;
+  }
+  try{
+    const h=data.hourly,now=new Date();
+    let i0=h.time.findIndex(t=>new Date(t)>=now); if(i0<0)i0=0;
+    const slots=[];
+    for(let i=i0;i<Math.min(i0+72,h.time.length);i+=3)slots.push(bzSlot(h,i));
+    bzRender(slots);bzOk=true;bzAt=Date.now();
+  }catch(e){bzOk=false;app.innerHTML='<div class="bz-err">Fehler bei der Auswertung: '+esc(e.message)+'</div>'}
+  bzBusy=false;
+}
+function bzSlot(h,i){
+  const dt=new Date(h.time[i]);
+  const pDrop6=h.surface_pressure[Math.max(0,i-6)]-h.surface_pressure[i];
+  const wind=h.wind_speed_10m[i],gust=h.wind_gusts_10m[i],dir=h.wind_direction_10m[i];
+  const cloud=h.cloud_cover[i],prec=h.precipitation[i],temp=h.temperature_2m[i];
+  const reasons=[];let score=50;
+  if(pDrop6>=4){score+=20;reasons.push("stark fallender Luftdruck ("+pDrop6.toFixed(1)+" hPa/6h)")}
+  else if(pDrop6>=1.5){score+=14;reasons.push("fallender Luftdruck ("+pDrop6.toFixed(1)+" hPa/6h)")}
+  else if(pDrop6<=-4){score-=15;reasons.push("stark steigender Luftdruck – Rückzugphase")}
+  else if(pDrop6<=-1.5){score-=8;reasons.push("steigender Luftdruck – zähes Bissverhalten")}
+  else reasons.push("stabiler Luftdruck ("+pDrop6.toFixed(1)+" hPa/6h)");
+  if(cloud>=50&&cloud<=97){score+=8;reasons.push("bewölkt/bedeckt – aktiver im Flachwasser")}
+  else if(cloud<20){score-=5;reasons.push("stark sonnig – mittags kritisch")}
+  if(prec>0&&prec<2){score+=8;reasons.push("leichter Regen – Sauerstoff & Sichtschutz")}
+  else if(prec>=2&&prec<5&&wind<45){score+=3;reasons.push("mäßiger Regen – ok")}
+  else if(prec>=5){score-=8;reasons.push("kräftiger Regen")}
+  if(wind>=5&&wind<=25){score+=10;reasons.push("mäßiger Wind ("+Math.round(wind)+" km/h) – Ripples & Sauerstoff")}
+  else if(wind>38||gust>60){score-=12;reasons.push("Sturm/lebhafte Böen – schwer befischbar")}
+  const dirS=bzDir(dir);
+  if(["W","WNW","NW","SW","WSW","SSW"].includes(dirS)){score+=5;reasons.push("Wind aus "+dirS+" (anlandig, wärmer/nährstoffreich)")}
+  else if(["N","NNO","NO","NNW"].includes(dirS)&&wind>15){score-=5;reasons.push("kalter Wind aus "+dirS)}
+  const hr=dt.getHours();
+  if(hr>=3&&hr<=8){score+=12;reasons.push("Morgendämmerung – Hauptbisszeit")}
+  else if(hr>=18&&hr<=22){score+=12;reasons.push("Abenddämmerung – Hauptbisszeit")}
+  else if(hr>=11&&hr<=16&&cloud<40){score-=5;reasons.push("Mittagssonne")}
+  const dTemp=temp-h.temperature_2m[Math.max(0,i-3)];
+  if(dTemp>=1.5){score+=5;reasons.push("wärmer werdend (+"+dTemp.toFixed(1)+"°C/3h)")}
+  if(dTemp<=-3){score-=8;reasons.push("Kaltlufteinbruch ("+dTemp.toFixed(1)+"°C/3h) – Bissflaute")}
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  return{dt,score,temp,tempApp:h.apparent_temperature[i],pressure:h.surface_pressure[i],pDrop6,prec,precProb:h.precipitation_probability[i],cloud,wind,gust,dirS,reasons};
+}
+function bzBadge(sc){
+  if(sc>=80)return '<span class="bz-b bz-top">TOP-BISS</span>';
+  if(sc>=70)return '<span class="bz-b bz-sg">SEHR GUT</span>';
+  if(sc>=58)return '<span class="bz-b bz-gut">GUT</span>';
+  if(sc>=45)return '<span class="bz-b bz-mae">MÄSSIG</span>';
+  return '<span class="bz-b bz-sch">SCHLECHT</span>';
+}
+const bzFmt=dt=>dt.toLocaleString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" Uhr";
+function bzSlotHtml(s){
+  return '<div class="bz-slot"><span class="bz-time">'+bzFmt(s.dt)+'</span>'+bzBadge(s.score)+
+  '<span class="bz-det">'+s.temp.toFixed(1)+' °C (gefühlt '+s.tempApp.toFixed(0)+' °C) · '+s.pressure.toFixed(0)+' hPa ('+(s.pDrop6>=0?'↓':'↑')+Math.abs(s.pDrop6).toFixed(1)+'/6h) · Wolken '+Math.round(s.cloud)+' % · Regen '+(s.prec>0?s.prec.toFixed(1):'0')+' mm ('+s.precProb+' %) · Wind '+Math.round(s.wind)+' km/h (Böen '+Math.round(s.gust)+') aus '+s.dirS+'</span>'+
+  '<span class="bz-why">→ '+s.reasons.join('; ')+'</span></div>';
+}
+function bzRender(slots){
+  const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const days={};for(const s of slots)(days[key(s.dt)]=days[key(s.dt)]||[]).push(s);
+  const nowKey=key(new Date());
+  let html='<div class="bz-grid">';
+  for(const [k,arr] of Object.entries(days)){
+    const avg=Math.round(arr.reduce((a,s)=>a+s.score,0)/arr.length);
+    const best=arr.reduce((a,s)=>s.score>a.score?s:a,arr[0]);
+    const tmin=Math.min(...arr.map(s=>s.temp)).toFixed(1),tmax=Math.max(...arr.map(s=>s.temp)).toFixed(1);
+    const dayName=arr[0].dt.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"});
+    const dc={};for(const s of arr)dc[s.dirS]=(dc[s.dirS]||0)+1;
+    const mainDir=Object.entries(dc).sort((a,b)=>b[1]-a[1])[0][0];
+    html+='<div class="bz-card"><h2>'+dayName+(k===nowKey?' (heute)':'')+'</h2>'+
+    '<p class="bz-sum">'+bzBadge(avg)+' Ø-Score '+avg+'/100</p>'+
+    '<p class="bz-sum">'+tmin+'…'+tmax+' °C · '+arr[0].pressure.toFixed(0)+'→'+arr[arr.length-1].pressure.toFixed(0)+' hPa · Wind '+Math.round(Math.min(...arr.map(s=>s.wind)))+'–'+Math.round(Math.max(...arr.map(s=>s.wind)))+' km/h aus '+mainDir+'</p>'+
+    '<p class="bz-sum bz-best">Beste Zeit: '+bzFmt(best.dt)+'</p>'+
+    '<details'+(k===nowKey?' open':'')+'><summary>3-Stunden-Details anzeigen</summary><div style="margin-top:6px">'+arr.map(bzSlotHtml).join('')+'</div></details></div>';
+  }
+  html+='</div><div class="bz-card bz-info" style="margin-top:14px"><h2>Warum diese Empfehlung? – Wetter &amp; Bissaktivität</h2>'+
+  '<p><b>Luftdruck (wichtigster Faktor):</b> Fallender Luftdruck (ab ca. 1,5–2 hPa in 6 h) ist das klassische Top-Bissfenster – Fische spüren die Änderung über die Schwimmblase und fressen vermehrt, bevor das Tief durchzieht. Steigt der Druck nach dem Tief rasch, sind Fische oft tagelang zäh. Langer stabiler Hochdruck bedeutet ruhiges, selektives Fressen.</p>'+
+  '<p><b>Bewölkung:</b> Bedeckter Himmel (50–100 %) macht Fische mutiger – Raubfisch jagt auch tagsüber im Flachwasser. Blanker Himmel verlagert die Aktivität in Dämmerung und Nacht.</p>'+
+  '<p><b>Niederschlag:</b> Niesel und leichter Regen senken die Sicht für Räuber (Vorteil Köderfisch) und bringen Sauerstoff und Nahrung – sehr gut. Starkregen und kalte, trübe Schwallfluten sind eher Bremsen.</p>'+
+  '<p><b>Wind:</b> 5–25 km/h mit Ripples an der Oberfläche ist ideal (Sauerstoff, Wellenbewegung, verteilt Duftstoffe). Totale Flaute ist schwer, Sturm mit Böen über 60 km/h ist kaum befischbar und gefährlich.</p>'+
+  '<p><b>Windrichtung:</b> Anlandige West-/Südwestwinde drücken wärmeres, nährstoffreicheres Wasser ans Ufer – Weißfische und Kleinfische folgen, Räuber gleich mit. Kalte ablandige Nord-/Ostwinde drosseln die Aktivität, besonders im Winterhalbjahr.</p>'+
+  '<p><b>Tageszeit &amp; Temperatur:</b> Morgens (3–8 Uhr) und abends (18–22 Uhr) sind Hauptbisszeiten. Ein Wärmeeinbruch (+1,5 °C in 3 h) aktiviert, ein scharfer Kaltlufteinbruch (−3 °C in 3 h) bremst.</p></div>';
+  $('bzApp').innerHTML=html;
+}
+function route(){
+  const b=location.hash==='#biss';
+  $('viewBiss').hidden=!b;$('viewTagebuch').hidden=b;
+  document.title=b?'Biss-Aktivität':'Fangtagebuch';
+  window.scrollTo(0,0);
+  if(b)bzLoad();
+}
+$('bzReload').onclick=()=>bzLoad(true);
+window.addEventListener('hashchange',route);
+// BZ-END
+resetForm();render();route();
 </script>
 </body>
 </html>
